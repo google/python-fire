@@ -300,6 +300,16 @@ class DocstringsTest(testutils.BaseTestCase):
     """
     docstrings.parse(docstring)
 
+  def test_whitespace_only_rst_directive(self):
+    for directive in (': :', ':\t:', ':  :'):
+      docstring = 'Summary.\n\n' + directive
+      docstring_info = docstrings.parse(docstring)
+      expected_docstring_info = DocstringInfo(
+          summary='Summary.',
+          description=directive,
+      )
+      self.assertEqual(expected_docstring_info, docstring_info)
+
   def test_strip_blank_lines(self):
     lines = ['   ', '  foo  ', '   ']
     expected_output = ['  foo  ']
