@@ -403,7 +403,10 @@ def Completions(component, verbose=False):
     return _CompletionsFromArgs(spec.args + spec.kwonlyargs)
 
   if isinstance(component, (tuple, list)):
-    return [str(index) for index in range(len(component))]
+    indices = [str(index) for index in range(len(component))]
+    if inspectutils.IsNamedTuple(component):
+      return indices + [_FormatForCommand(field) for field in component._fields]
+    return indices
 
   if inspect.isgenerator(component):
     # TODO(dbieber): There are currently no commands available for generators.
