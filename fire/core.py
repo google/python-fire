@@ -341,7 +341,7 @@ def _OneLineResult(result):
   """Returns result serialized to a single line string."""
   # TODO(dbieber): Ensure line is fewer than eg 120 characters.
   if isinstance(result, str):
-    return str(result).replace('\n', ' ')
+    return re.sub(r'\r\n?|\n', ' ', str(result))
 
   # TODO(dbieber): Show a small amount of usage information about the function
   # or module if it fits cleanly on the line.
@@ -355,7 +355,7 @@ def _OneLineResult(result):
     # Don't force conversion to ascii.
     return json.dumps(result, ensure_ascii=False)
   except (TypeError, ValueError):
-    return str(result).replace('\n', ' ')
+    return re.sub(r'\r\n?|\n', ' ', str(result))
 
 
 def _Fire(component, args, parsed_flag_args, context, name=None):
