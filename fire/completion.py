@@ -410,9 +410,18 @@ def Completions(component, verbose=False):
     return []
 
   return [
-      _FormatForCommand(member_name)
+      _MemberToken(component, member_name)
       for member_name, _ in VisibleMembers(component, verbose=verbose)
   ]
+
+
+def _MemberToken(component, name):
+  """Keep a literal key when a hyphenated alias would select another item."""
+  token = _FormatForCommand(name)
+  if isinstance(component, dict) and isinstance(name, str) and token != name:
+    if token in component or token.replace('-', '_') != name:
+      return name
+  return token
 
 
 def _FormatForCommand(token):
@@ -464,7 +473,7 @@ def _Commands(component, depth=3):
   for member_name, member in VisibleMembers(component, class_attrs={},
                                             verbose=False):
     # TODO(dbieber): Also skip components we've already seen.
-    member_name = _FormatForCommand(member_name)
+    member_name = _MemberToken(component, member_name)
 
     yield (member_name,)
 
