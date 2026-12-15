@@ -14,6 +14,8 @@
 
 """Tests for the completion module."""
 
+import collections
+
 from fire import completion
 from fire import test_components as tc
 from fire import testutils
@@ -57,6 +59,18 @@ class TabCompletionTest(testutils.BaseTestCase):
     self.assertIn('--one', completions)
     self.assertIn('--two', completions)
     self.assertIn('--three', completions)
+
+  def testNamedTupleFieldsAndIndices(self):
+    point = tc.NamedTuplePoint(1, 2)
+    self.assertEqual(completion.Completions(point), ['0', '1', 'x', 'y'])
+
+  def testNamedTupleFieldAlias(self):
+    record = collections.namedtuple('Record', ['first_name'])
+    self.assertEqual(completion.Completions(record('Alice')),
+                     ['0', 'first-name'])
+
+  def testPlainTupleOnlyOffersIndices(self):
+    self.assertEqual(completion.Completions(('x', 'y')), ['0', '1'])
 
   def testListCompletions(self):
     completions = completion.Completions(['red', 'green', 'blue'])
