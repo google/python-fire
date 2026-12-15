@@ -24,6 +24,19 @@ from fire import trace
 
 class CoreTest(testutils.BaseTestCase):
 
+  def testOneLineCarriageReturns(self):
+    self.assertEqual(core._OneLineResult('a\rb\r\nc'), 'a b c')
+
+  def testOneLineFallbackCarriageReturns(self):
+    class MultiLine:
+      def __str__(self):
+        return 'first\rsecond'
+
+    self.assertEqual(core._OneLineResult(MultiLine()), 'first second')
+
+  def testOneLineKeepsTrailingBreak(self):
+    self.assertEqual(core._OneLineResult('x\n'), 'x ')
+
   def testOneLineResult(self):
     self.assertEqual(core._OneLineResult(1), '1')  # pylint: disable=protected-access
     self.assertEqual(core._OneLineResult('hello'), 'hello')  # pylint: disable=protected-access
