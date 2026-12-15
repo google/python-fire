@@ -65,6 +65,22 @@ class TabCompletionTest(testutils.BaseTestCase):
     self.assertIn('2', completions)
     self.assertNotIn('3', completions)
 
+  def testDistinctLiteralAndAliasKeys(self):
+    data = {'first_name': 1, 'first-name': 2}
+    self.assertCountEqual(completion.Completions(data),
+                          ['first_name', 'first-name'])
+
+  def testMixedKeySeparators(self):
+    self.assertEqual(completion.Completions({'a-b_c': 1}), ['a-b_c'])
+    self.assertEqual(completion.Completions({'a_b_c': 1}), ['a-b-c'])
+
+  def testNestedCommandsKeepDistinctParents(self):
+    data = {'first_name': {'one': 1}, 'first-name': {'two': 2}}
+    commands = list(completion._Commands(data, depth=2))  # pylint: disable=protected-access
+    self.assertIn(('first_name', 'one'), commands)
+    self.assertIn(('first-name', 'two'), commands)
+    self.assertNotIn(('first-name', 'one'), commands)
+
   def testDictCompletions(self):
     colors = {
         'red': 'green',
