@@ -403,16 +403,28 @@ def Completions(component, verbose=False):
     return _CompletionsFromArgs(spec.args + spec.kwonlyargs)
 
   if isinstance(component, (tuple, list)):
-    return [str(index) for index in range(len(component))]
+    indices = [str(index) for index in range(len(component))]
+    if inspectutils.IsNamedTuple(component):
+      return indices + [_FormatForCommand(field) for field in component._fields]
+    return indices
 
   if inspect.isgenerator(component):
     # TODO(dbieber): There are currently no commands available for generators.
     return []
 
   return [
-      _FormatForCommand(member_name)
+      _MemberToken(component, member_name)
       for member_name, _ in VisibleMembers(component, verbose=verbose)
   ]
+
+
+def _MemberToken(component, name):
+  """Keep a literal key when a hyphenated alias would select another item."""
+  token = _FormatForCommand(name)
+  if isinstance(component, dict) and isinstance(name, str) and token != name:
+    if token in component or token.replace('-', '_') != name:
+      return name
+  return token
 
 
 def _FormatForCommand(token):
@@ -464,7 +476,7 @@ def _Commands(component, depth=3):
   for member_name, member in VisibleMembers(component, class_attrs={},
                                             verbose=False):
     # TODO(dbieber): Also skip components we've already seen.
-    member_name = _FormatForCommand(member_name)
+    member_name = _MemberToken(component, member_name)
 
     yield (member_name,)
 
@@ -505,7 +517,8 @@ def _GetMaps(name, commands, default_options):
 
     elif command:
       subcommand = command[-2]
-      arg = _FormatForCommand(command[-1])
+      # _Commands has already selected the resolvable token.
+      arg = command[-1]
 
       if _IsOption(arg):
         args_map = options_map
@@ -513,6 +526,5 @@ def _GetMaps(name, commands, default_options):
         args_map = subcommands_map
 
       args_map[subcommand].add(arg)
-      args_map[subcommand.replace('_', '-')].add(arg)
 
   return global_options, options_map, subcommands_map

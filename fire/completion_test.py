@@ -14,6 +14,8 @@
 
 """Tests for the completion module."""
 
+import collections
+
 from fire import completion
 from fire import test_components as tc
 from fire import testutils
@@ -58,12 +60,64 @@ class TabCompletionTest(testutils.BaseTestCase):
     self.assertIn('--two', completions)
     self.assertIn('--three', completions)
 
+  def testNamedTupleFieldsAndIndices(self):
+    point = tc.NamedTuplePoint(1, 2)
+    self.assertEqual(completion.Completions(point), ['0', '1', 'x', 'y'])
+
+  def testNamedTupleFieldAlias(self):
+    record = collections.namedtuple('Record', ['first_name'])
+    self.assertEqual(completion.Completions(record('Alice')),
+                     ['0', 'first-name'])
+
+  def testPlainTupleOnlyOffersIndices(self):
+    self.assertEqual(completion.Completions(('x', 'y')), ['0', '1'])
+
   def testListCompletions(self):
     completions = completion.Completions(['red', 'green', 'blue'])
     self.assertIn('0', completions)
     self.assertIn('1', completions)
     self.assertIn('2', completions)
     self.assertNotIn('3', completions)
+
+  def testDistinctLiteralAndAliasKeys(self):
+    data = {'first_name': 1, 'first-name': 2}
+    self.assertCountEqual(completion.Completions(data),
+                          ['first_name', 'first-name'])
+
+  def testMixedKeySeparators(self):
+    self.assertEqual(completion.Completions({'a-b_c': 1}), ['a-b_c'])
+    self.assertEqual(completion.Completions({'a_b_c': 1}), ['a-b-c'])
+
+  def testNestedCommandsKeepDistinctParents(self):
+    data = {'first_name': {'one': 1}, 'first-name': {'two': 2}}
+    commands = list(completion._Commands(data, depth=2))  # pylint: disable=protected-access
+    self.assertIn(('first_name', 'one'), commands)
+    self.assertIn(('first-name', 'two'), commands)
+    self.assertNotIn(('first-name', 'one'), commands)
+
+  def testScriptMapKeepsDistinctParents(self):
+    commands = [('first_name',), ('first-name',),
+                ('first_name', 'one'), ('first-name', 'two')]
+    _, _, subcommands = completion._GetMaps('command', commands, set())
+    self.assertEqual(subcommands['command'], {'first_name', 'first-name'})
+    self.assertEqual(subcommands['first_name'], {'one'})
+    self.assertEqual(subcommands['first-name'], {'two'})
+
+  def testScriptMapKeepsLiteralNestedTokens(self):
+    commands = [('parent',), ('parent', 'first_name'),
+                ('parent', 'first-name'), ('parent', 'a-b_c')]
+    _, _, subcommands = completion._GetMaps('command', commands, set())
+    self.assertEqual(subcommands['parent'],
+                     {'first_name', 'first-name', 'a-b_c'})
+
+  def testScriptMapPreservesCanonicalCommandsAndOptions(self):
+    commands = [('first-name',), ('first-name', 'child-name'),
+                ('first-name', '--some-flag'), ('--global-flag',)]
+    global_options, options, subcommands = completion._GetMaps(
+        'command', commands, set())
+    self.assertEqual(global_options, {'--global-flag'})
+    self.assertEqual(options['first-name'], {'--some-flag'})
+    self.assertEqual(subcommands['first-name'], {'child-name'})
 
   def testDictCompletions(self):
     colors = {
