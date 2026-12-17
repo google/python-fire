@@ -517,7 +517,8 @@ def _GetMaps(name, commands, default_options):
 
     elif command:
       subcommand = command[-2]
-      arg = _FormatForCommand(command[-1])
+      # _Commands has already selected the resolvable token.
+      arg = command[-1]
 
       if _IsOption(arg):
         args_map = options_map
@@ -525,6 +526,5 @@ def _GetMaps(name, commands, default_options):
         args_map = subcommands_map
 
       args_map[subcommand].add(arg)
-      args_map[subcommand.replace('_', '-')].add(arg)
 
   return global_options, options_map, subcommands_map

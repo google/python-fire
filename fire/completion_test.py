@@ -95,6 +95,30 @@ class TabCompletionTest(testutils.BaseTestCase):
     self.assertIn(('first-name', 'two'), commands)
     self.assertNotIn(('first-name', 'one'), commands)
 
+  def testScriptMapKeepsDistinctParents(self):
+    commands = [('first_name',), ('first-name',),
+                ('first_name', 'one'), ('first-name', 'two')]
+    _, _, subcommands = completion._GetMaps('command', commands, set())
+    self.assertEqual(subcommands['command'], {'first_name', 'first-name'})
+    self.assertEqual(subcommands['first_name'], {'one'})
+    self.assertEqual(subcommands['first-name'], {'two'})
+
+  def testScriptMapKeepsLiteralNestedTokens(self):
+    commands = [('parent',), ('parent', 'first_name'),
+                ('parent', 'first-name'), ('parent', 'a-b_c')]
+    _, _, subcommands = completion._GetMaps('command', commands, set())
+    self.assertEqual(subcommands['parent'],
+                     {'first_name', 'first-name', 'a-b_c'})
+
+  def testScriptMapPreservesCanonicalCommandsAndOptions(self):
+    commands = [('first-name',), ('first-name', 'child-name'),
+                ('first-name', '--some-flag'), ('--global-flag',)]
+    global_options, options, subcommands = completion._GetMaps(
+        'command', commands, set())
+    self.assertEqual(global_options, {'--global-flag'})
+    self.assertEqual(options['first-name'], {'--some-flag'})
+    self.assertEqual(subcommands['first-name'], {'child-name'})
+
   def testDictCompletions(self):
     colors = {
         'red': 'green',
