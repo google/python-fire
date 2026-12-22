@@ -646,6 +646,19 @@ dict
 You'll notice in that last example that bare-words are automatically replaced
 with strings.
 
+Leading zeros can change how Fire parses an argument. Python 3 accepts `2` and
+`00` as decimal integer literals, but rejects `02` because a nonzero decimal
+integer can't start with a zero. Fire keeps `02` as a string.
+
+```bash
+$ python example.py 2
+int
+$ python example.py 02
+str
+$ python example.py 00
+int
+```
+
 Be careful with your quotes! If you want to pass the string `"10"`, rather than
 the int `10`, you'll need to either escape or quote your quotes. Otherwise Bash
 will eat your quotes and pass an unquoted `10` to your Python program, where
