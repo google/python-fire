@@ -72,6 +72,11 @@ class ParserTest(testutils.BaseTestCase):
     self.assertEqual(parser.DefaultParseValue('23.5'), 23.5)
     self.assertEqual(parser.DefaultParseValue('-23.5'), -23.5)
 
+  def testDefaultParseValueLeadingZeros(self):
+    self.assertEqual(parser.DefaultParseValue('2'), 2)
+    self.assertEqual(parser.DefaultParseValue('02'), '02')
+    self.assertEqual(parser.DefaultParseValue('00'), 0)
+
   def testDefaultParseValueStringNumbers(self):
     self.assertEqual(parser.DefaultParseValue("'23'"), '23')
     self.assertEqual(parser.DefaultParseValue("'23.0'"), '23.0')
