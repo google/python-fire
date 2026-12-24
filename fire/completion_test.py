@@ -14,6 +14,10 @@
 
 """Tests for the completion module."""
 
+import shutil
+import subprocess
+import unittest
+
 from fire import completion
 from fire import test_components as tc
 from fire import testutils
@@ -32,9 +36,43 @@ class TabCompletionTest(testutils.BaseTestCase):
     script = completion._BashScript(name='command', commands=commands)  # pylint: disable=protected-access
     self.assertIn('command', script)
     self.assertIn('halt', script)
+    self.assertIn('--now', script)
 
-    for last_command in ['command', 'halt']:
-      self.assertIn(f'{last_command})', script)
+  @unittest.skipUnless(shutil.which('bash'), 'Bash is required')
+  def testBashCompletionForSharedLeaf(self):
+    component = {
+        'cloud': {'show': lambda region: region},
+        'db': {'show': lambda table: table},
+        'data_store': {'show': lambda table: table},
+    }
+    for words, line, expected in [
+        (['cloud', 'show', '--'], '', '--region'),
+        (['db', 'show', '--'], '', '--table'),
+        (['data_store', 'show', '--'], '', '--table'),
+        (['"cloud"', 'show', '--'], 'demo "cloud" show --', '--region'),
+        (["'db'", 'show', '--'], "demo 'db' show --", '--table'),
+        (['--project', 'db', 'cloud', 'show', '--'], '', '--region'),
+        (['-p', 'cloud', 'db', 'show', '--ta'], '', '--table'),
+        (['--project', '=', 'cloud', 'db', 'show', '--'],
+         'demo --project=cloud db show --', '--table'),
+        (['--project', '=', 'db', 'show', '--'],
+         'demo --project= db show --', '--table'),
+        (['--project', '=', 'us', ':', 'cloud', 'db', 'show', '--'],
+         'demo --project=us:cloud db show --', '--table'),
+    ]:
+      with self.subTest(words=words):
+        defaults = {'--project'} if words[0].startswith('-') else None
+        script = completion.Script('demo', component, defaults) + r"""
+COMP_LINE=$1
+shift
+COMP_WORDS=(demo "$@")
+COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+_complete-demo
+printf '%s\n' "${COMPREPLY[@]}"
+"""
+        result = subprocess.check_output(
+            ['bash', '-c', script, 'bash', line, *words], text=True)
+        self.assertEqual(result.splitlines(), [expected])
 
   def testCompletionFishScript(self):
     # A sanity check test to make sure the fish completion script satisfies
