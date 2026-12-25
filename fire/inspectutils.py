@@ -17,6 +17,7 @@
 import inspect
 import sys
 import types
+import typing
 
 from fire import docstrings
 
@@ -360,18 +361,22 @@ def IsStringAnnotation(annotation):
   if getattr(annotation, '__name__', None) == 'Text':
     return True
 
-  origin = getattr(annotation, '__origin__', None)
-  if origin is not None:
-    args = getattr(annotation, '__args__', ())
+  get_origin = getattr(typing, 'get_origin', None)
+  get_args = getattr(typing, 'get_args', None)
+  origin = (
+      get_origin(annotation)
+      if get_origin is not None else getattr(annotation, '__origin__', None))
+  args = (
+      get_args(annotation)
+      if get_args is not None else getattr(annotation, '__args__', ()))
+  union_type = getattr(types, 'UnionType', None)
+  if origin is typing.Union or (
+      union_type is not None and isinstance(annotation, union_type)):
     non_none_args = [a for a in args if a is not type(None)]
     if len(non_none_args) == 1 and IsStringAnnotation(non_none_args[0]):
       return True
-
-  union_type = getattr(types, 'UnionType', None)
-  if union_type is not None and isinstance(annotation, union_type):
-    args = getattr(annotation, '__args__', ())
-    non_none_args = [a for a in args if a is not type(None)]
-    if len(non_none_args) == 1 and IsStringAnnotation(non_none_args[0]):
+  elif origin is getattr(typing, 'Annotated', None):
+    if args and IsStringAnnotation(args[0]):
       return True
 
   if isinstance(annotation, str):

@@ -17,6 +17,7 @@
 import os
 import sys
 import typing
+import unittest
 from unittest import mock
 
 import fire
@@ -198,6 +199,22 @@ class FireTest(testutils.BaseTestCase):
     self.assertEqual(fire.Fire(echo_optional, command=['1.10']), '1.10')
     self.assertEqual(
         fire.Fire(echo_optional, command=['--ver=1.10']), '1.10')
+
+  @unittest.skipIf(sys.version_info < (3, 9), 'Requires Python 3.9+')
+  def testFireStringHintedArgsPy39(self):
+    def echo_list(items: list[str]):
+      return items
+
+    def echo_annotated(ver: typing.Annotated[str, 'x']):
+      return ver
+
+    # Annotated string annotations preserve strings.
+    self.assertEqual(fire.Fire(echo_annotated, command=['1.10']), '1.10')
+
+    # Container annotations like list[str] still parse structured values.
+    self.assertEqual(
+        fire.Fire(echo_list, command=['["red","blue"]']), ['red', 'blue'])
+    self.assertEqual(fire.Fire(echo_list, command=['[]']), [])
 
   def testFireKeywordOnlyArgs(self):
     with self.assertRaisesFireExit(2):
