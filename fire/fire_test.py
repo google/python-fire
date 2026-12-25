@@ -16,6 +16,8 @@
 
 import os
 import sys
+import typing
+import unittest
 from unittest import mock
 
 import fire
@@ -177,6 +179,42 @@ class FireTest(testutils.BaseTestCase):
   def testFireAnnotatedArgs(self):
     self.assertEqual(fire.Fire(tc.Annotations, command=['double', '5']), 10)
     self.assertEqual(fire.Fire(tc.Annotations, command=['triple', '5']), 15)
+
+  def testFireStringHintedArgs(self):
+    def echo_version(ver: str):
+      return ver
+
+    def echo_optional(ver: typing.Optional[str] = None):
+      return ver
+
+    # Strings containing numeric or float representations are preserved.
+    self.assertEqual(fire.Fire(echo_version, command=['1.10']), '1.10')
+    self.assertEqual(
+        fire.Fire(echo_version, command=['--ver=1.10']), '1.10')
+    self.assertEqual(fire.Fire(echo_version, command=['123']), '123')
+    self.assertEqual(fire.Fire(echo_version, command=['True']), 'True')
+
+    # Optional string annotations allow None while preserving strings.
+    self.assertIsNone(fire.Fire(echo_optional, command=['None']))
+    self.assertEqual(fire.Fire(echo_optional, command=['1.10']), '1.10')
+    self.assertEqual(
+        fire.Fire(echo_optional, command=['--ver=1.10']), '1.10')
+
+  @unittest.skipIf(sys.version_info < (3, 9), 'Requires Python 3.9+')
+  def testFireStringHintedArgsPy39(self):
+    def echo_list(items: list[str]):
+      return items
+
+    def echo_annotated(ver: typing.Annotated[str, 'x']):
+      return ver
+
+    # Annotated string annotations preserve strings.
+    self.assertEqual(fire.Fire(echo_annotated, command=['1.10']), '1.10')
+
+    # Container annotations like list[str] still parse structured values.
+    self.assertEqual(
+        fire.Fire(echo_list, command=['["red","blue"]']), ['red', 'blue'])
+    self.assertEqual(fire.Fire(echo_list, command=['[]']), [])
 
   def testFireKeywordOnlyArgs(self):
     with self.assertRaisesFireExit(2):
