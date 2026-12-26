@@ -86,6 +86,17 @@ class WithVarArgs:
     return arg1, arg2, varargs, kwargs
 
 
+class WithVarArgsPositional:
+
+  @decorators.SetParseFns(int, int, str, float)
+  def example8(self, arg1, *varargs):
+    return arg1, varargs
+
+  @decorators.SetParseFns(str, int)
+  def example9(self, *varargs):
+    return varargs
+
+
 class FireDecoratorsTest(testutils.BaseTestCase):
 
   def testSetParseFnsNamedArgs(self):
@@ -164,6 +175,17 @@ class FireDecoratorsTest(testutils.BaseTestCase):
         core.Fire(WithVarArgs,
                   command=['example7', '1', '--arg2=2', '3', '4', '--kwarg=5']),
         ('1', '2', ('3', '4'), {'kwarg': '5'}))
+
+
+  def testSetParseFnsPositionalVarArgs(self):
+    self.assertEqual(
+        core.Fire(WithVarArgsPositional,
+                  command=['example8', '1', '2', '3', '4']),
+        (1, (2, '3', 4.0)))
+    self.assertEqual(
+        core.Fire(WithVarArgsPositional,
+                  command=['example9', '1', '2']),
+        ('1', 2))
 
 
 if __name__ == '__main__':
