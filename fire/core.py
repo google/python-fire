@@ -749,7 +749,7 @@ def _MakeParseFn(fn, metadata):
       varargs = []
 
     for index, value in enumerate(varargs):
-      varargs[index] = _ParseValue(value, None, None, metadata)
+      varargs[index] = _ParseValue(value, len(parsed_args) + index, None, metadata)
 
     varargs = parsed_args + varargs
     remaining_args += remaining_kwargs
