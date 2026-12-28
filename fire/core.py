@@ -723,7 +723,8 @@ def _MakeParseFn(fn, metadata):
 
   def _ParseFn(args):
     """Parses the list of `args` into (varargs, kwargs), remaining_args."""
-    kwargs, remaining_kwargs, remaining_args = _ParseKeywordArgs(args, fn_spec)
+    kwargs, deferred, remaining_args = _ParseKeywordArgs(
+        args, fn_spec, metadata.get(decorators.ACCEPTS_POSITIONAL_ARGS))
 
     # Note: _ParseArgs modifies kwargs.
     parsed_args, kwargs, remaining_args, capacity = _ParseArgs(
@@ -752,7 +753,7 @@ def _MakeParseFn(fn, metadata):
       varargs[index] = _ParseValue(value, None, None, metadata)
 
     varargs = parsed_args + varargs
-    remaining_args += remaining_kwargs
+    remaining_args += deferred
 
     consumed_args = args[:len(args) - len(remaining_args)]
     return (varargs, kwargs), consumed_args, remaining_args, capacity
@@ -819,7 +820,7 @@ def _ParseArgs(fn_args, fn_defaults, num_required_args, kwargs,
   return parsed_args, kwargs, remaining_args, capacity
 
 
-def _ParseKeywordArgs(args, fn_spec):
+def _ParseKeywordArgs(args, fn_spec, accepts_positional_args=True):
   """Parses the supplied arguments for keyword arguments.
 
   Given a list of arguments, finds occurrences of --name value, and uses 'name'
@@ -835,9 +836,10 @@ def _ParseKeywordArgs(args, fn_spec):
   Args:
     args: A list of arguments.
     fn_spec: The inspectutils.FullArgSpec describing the given callable.
+    accepts_positional_args: Whether positional tokens can fill named slots.
   Returns:
     kwargs: A dictionary mapping keywords to values.
-    remaining_kwargs: A list of the unused kwargs from the original args.
+    remaining_kwargs: Unused flags and chained commands in input order.
     remaining_args: A list of the unused arguments from the original args.
   Raises:
     FireError: If a single-character flag is passed that could refer to multiple
@@ -853,6 +855,8 @@ def _ParseKeywordArgs(args, fn_spec):
     return kwargs, remaining_kwargs, remaining_args
 
   skip_argument = False
+  positional_slots = set(fn_spec.args) if accepts_positional_args else set()
+  in_chain = False
 
   for index, argument in enumerate(args):
     if skip_argument:
@@ -927,6 +931,8 @@ def _ParseKeywordArgs(args, fn_spec):
       # Need to be explicitly expecting the keyword, or we need to be
       # accepting **kwargs.
       skip_argument = not contains_equals and not is_bool_syntax
+      if in_chain and (keyword in kwargs or keyword in positional_slots):
+        got_argument = False
       if got_argument:
         kwargs[keyword] = value
       else:
@@ -934,7 +940,15 @@ def _ParseKeywordArgs(args, fn_spec):
         if skip_argument:
           remaining_kwargs.append(args[index + 1])
     else:  # not _IsFlag(argument)
-      remaining_args.append(argument)
+      # Once all positional slots are filled, the next token starts a new
+      # command. Keep its flags interleaved with its arguments so later calls
+      # can distinguish repeated names, even through a class constructor.
+      if not fn_spec.varargs and len(remaining_args) >= len(
+          positional_slots.difference(kwargs)):
+        in_chain = True
+        remaining_kwargs.append(argument)
+      else:
+        remaining_args.append(argument)
 
   return kwargs, remaining_kwargs, remaining_args
 
