@@ -641,6 +641,35 @@ class FireTest(testutils.BaseTestCase):
                            '--separator', '$$']),
         True)
 
+  def testFlagBeforeMethodName(self):
+    self.assertEqual(fire.Fire(tc.WithDefaults, '--count=5 double'), 10)
+
+  def testChainedCallsWithSharedFlag(self):
+    class Chain:
+      """Collect the arguments received by each call."""
+
+      def __init__(self):
+        self.values = []
+
+      def add(self, param=0):
+        self.values.append(param)
+        return self
+
+      def end(self):
+        return self.values
+
+    for command in (
+        'add --param=3 add --param=5 end',
+        'add 3 add --param=5 end',
+        'add --param 3 add 5 end',
+        'add --param=3 - add --param=5 end',
+        'add --param=1 --param=3 add -p 5 end',
+    ):
+      with self.subTest(command=command):
+        self.assertEqual(fire.Fire(Chain, command), [3, 5])
+    self.assertEqual(fire.Fire(Chain, 'add -3 add --param=5 add 7 end'),
+                     [-3, 5, 7])
+
   def testNegativeNumbers(self):
     self.assertEqual(
         fire.Fire(tc.MixedDefaults,
