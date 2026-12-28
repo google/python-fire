@@ -641,6 +641,9 @@ class FireTest(testutils.BaseTestCase):
                            '--separator', '$$']),
         True)
 
+  def testFlagBeforeMethodName(self):
+    self.assertEqual(fire.Fire(tc.WithDefaults, '--count=5 double'), 10)
+
   def testChainedCallsWithSharedFlag(self):
     class Chain:
       """Collect the arguments received by each call."""

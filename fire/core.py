@@ -856,7 +856,7 @@ def _ParseKeywordArgs(args, fn_spec, accepts_positional_args=True):
 
   skip_argument = False
   positional_slots = set(fn_spec.args) if accepts_positional_args else set()
-  in_chain = False
+  chained_args = []
 
   for index, argument in enumerate(args):
     if skip_argument:
@@ -931,26 +931,27 @@ def _ParseKeywordArgs(args, fn_spec, accepts_positional_args=True):
       # Need to be explicitly expecting the keyword, or we need to be
       # accepting **kwargs.
       skip_argument = not contains_equals and not is_bool_syntax
-      if in_chain and (keyword in kwargs or keyword in positional_slots):
+      if chained_args and (keyword in kwargs or keyword in positional_slots):
         got_argument = False
       if got_argument:
         kwargs[keyword] = value
       else:
-        remaining_kwargs.append(argument)
+        deferred = chained_args if chained_args else remaining_kwargs
+        deferred.append(argument)
         if skip_argument:
-          remaining_kwargs.append(args[index + 1])
+          deferred.append(args[index + 1])
     else:  # not _IsFlag(argument)
       # Once all positional slots are filled, the next token starts a new
       # command. Keep its flags interleaved with its arguments so later calls
       # can distinguish repeated names, even through a class constructor.
       if not fn_spec.varargs and len(remaining_args) >= len(
           positional_slots.difference(kwargs)):
-        in_chain = True
-        remaining_kwargs.append(argument)
+        chained_args.append(argument)
       else:
         remaining_args.append(argument)
 
-  return kwargs, remaining_kwargs, remaining_args
+  # Flags passed before a command still need to follow its name.
+  return kwargs, chained_args + remaining_kwargs, remaining_args
 
 
 def _IsFlag(argument):
