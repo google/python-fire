@@ -220,7 +220,9 @@ def _ArgsAndFlagsSections(info, spec, metadata):
           ('NOTES', 'You can also use flags syntax for POSITIONAL ARGUMENTS')
       )
 
-  unique_short_args = _GetShortFlags(args_with_defaults)
+  # Short flags are parsed across both groups, so only advertise an initial
+  # when it is unique across both positional and keyword-only arguments.
+  unique_short_args = _GetShortFlags(args_with_defaults + spec.kwonlyargs)
   positional_flag_items = [
       _CreateFlagItem(
           flag, docstring_info, spec, required=False,
@@ -229,7 +231,7 @@ def _ArgsAndFlagsSections(info, spec, metadata):
       for flag in args_with_defaults
   ]
 
-  unique_short_kwonly_flags = _GetShortFlags(spec.kwonlyargs)
+  unique_short_kwonly_flags = unique_short_args
   kwonly_flag_items = [
       _CreateKeywordOnlyFlagItem(
           flag, docstring_info, spec,
