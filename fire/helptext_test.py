@@ -427,6 +427,17 @@ VALUES
     self.assertIn('\n    --last', help_screen)
     self.assertIn('\n    --late', help_screen)
 
+  def testHelpTextOmitsAmbiguousShortFlagAcrossArgumentGroups(self):
+    def draw(color='blue', *, count=1):
+      return color, count
+
+    help_screen = helptext.HelpText(
+        component=draw, trace=trace.FireTrace(draw, name='draw'))
+    self.assertIn('--color', help_screen)
+    self.assertIn('--count', help_screen)
+    self.assertNotIn('-c, --color', help_screen)
+    self.assertNotIn('-c, --count', help_screen)
+
 
 class UsageTest(testutils.BaseTestCase):
 
