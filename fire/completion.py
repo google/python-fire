@@ -21,6 +21,7 @@ from __future__ import print_function
 import collections
 import copy
 import inspect
+import shlex
 
 from fire import inspectutils
 
@@ -47,7 +48,7 @@ def _BashScript(name, commands, default_options=None):
   """
   default_options = default_options or set()
   global_options, options_map, subcommands_map = _GetMaps(
-      name, commands, default_options
+      name, commands, default_options, full_paths=True
   )
 
   bash_completion_template = """# bash completion support for {name}
@@ -56,34 +57,19 @@ def _BashScript(name, commands, default_options=None):
 
 _complete-{identifier}()
 {{
-  local cur prev opts lastcommand
+  local cur prev opts word i line="${{COMP_LINE-}}" command_id=0 matched=1
+  local -a words=()
   COMPREPLY=()
   prev="${{COMP_WORDS[COMP_CWORD-1]}}"
   cur="${{COMP_WORDS[COMP_CWORD]}}"
-  lastcommand=$(get_lastcommand)
 
-  opts="{default_options}"
+  opts="{root_options}"
   GLOBAL_OPTIONS="{global_options}"
 
 {checks}
 
   COMPREPLY=( $(compgen -W "${{opts}}" -- ${{cur}}) )
   return 0
-}}
-
-get_lastcommand()
-{{
-  local lastcommand i
-
-  lastcommand=
-  for ((i=0; i < ${{#COMP_WORDS[@]}}; ++i)); do
-    if [[ ${{COMP_WORDS[i]}} != -* ]] && [[ -n ${{COMP_WORDS[i]}} ]] && [[
-      ${{COMP_WORDS[i]}} != $cur ]]; then
-      lastcommand=${{COMP_WORDS[i]}}
-    fi
-  done
-
-  echo $lastcommand
 }}
 
 filter_options()
@@ -128,52 +114,75 @@ complete -F _complete-{identifier} {command}
 """
 
   check_wrapper = """
-  case "${{lastcommand}}" in
-  {lastcommand_checks}
-  esac"""
+  # Readline splits words at characters like '=' and ':'. Rejoin only pieces
+  # that touch in the original line, not the next argument after an empty value.
+  for ((i=0; i<COMP_CWORD; ++i)); do
+    word=${{COMP_WORDS[i]}}
+    if ((i)) && [[ -n $word && $line == "$word"* ]]; then
+      words[${{#words[@]}}-1]+=$word
+    else
+      words+=("$word")
+    fi
+    line=${{line#*"$word"}}
+  done
 
-  lastcommand_check_template = """
-    {command})
-      {opts_assignment}
-      opts=$(filter_options $opts)
-    ;;"""
+  for ((i=1; i<${{#words[@]}}; ++i)); do
+    word=${{words[i]}}
+    if [[ $word == '"'*'"' || $word == "'"*"'" ]]; then
+      word=${{word:1:${{#word}}-2}}
+    fi
+    case "$word" in
+      ''|-|--|-*=*) continue ;;
+      --*|-[a-zA-Z]*)
+        # A following non-flag word is the option's value.
+        case "${{words[i+1]-}}" in
+          --*|-[a-zA-Z]*) ;;
+          *) ((i++)) ;;
+        esac
+        continue ;;
+    esac
+    [[ $word == _* ]] || word=${{word//_/-}}
+    case "$command_id:$word" in
+{command_checks}
+      *)
+        matched=0
+        # A known child without further completions is a terminal command.
+        [[ " $opts " == *" $word "* ]] && break
+        continue ;;
+    esac
+    matched=1
+  done
 
-  opts_assignment_subcommand_template = """
-      if is_prev_global; then
-        opts="${{GLOBAL_OPTIONS}}"
-      else
-        opts="{options} ${{GLOBAL_OPTIONS}}"
-      fi"""
+  if ((!matched)); then
+    opts="{default_options}"
+  else
+    if ((command_id != 0)) && is_prev_global; then
+      opts="$GLOBAL_OPTIONS"
+    else
+      opts="$opts $GLOBAL_OPTIONS"
+    fi
+    opts=$(filter_options $opts)
+  fi"""
 
-  opts_assignment_main_command_template = """
-      opts="{options} ${{GLOBAL_OPTIONS}}" """
+  def _Options(command):
+    return ' '.join(sorted(options_map[command] | subcommands_map[command]))
 
-  def _GetOptsAssignmentTemplate(command):
-    if command == name:
-      return opts_assignment_main_command_template
-    else:
-      return opts_assignment_subcommand_template
-
+  commands_set = set(subcommands_map) | set(options_map)
+  node_paths = {()}
+  for path in commands_set:
+    for depth in range(1, len(path) + 1):
+      node_paths.add(path[:depth])
+  node_ids = {path: index for index, path in enumerate(sorted(node_paths))}
   lines = []
-  commands_set = set()
-  commands_set.add(name)
-  commands_set = commands_set.union(set(subcommands_map.keys()))
-  commands_set = commands_set.union(set(options_map.keys()))
-  for command in commands_set:
-    opts_assignment = _GetOptsAssignmentTemplate(command).format(
-        options=' '.join(
-            sorted(options_map[command].union(subcommands_map[command]))
-        ),
-    )
+  for path in sorted(node_paths - {()}):
+    transition = shlex.quote(f'{node_ids[path[:-1]]}:{path[-1]}')
     lines.append(
-        lastcommand_check_template.format(
-            command=command,
-            opts_assignment=opts_assignment)
+        f'      {transition}) command_id={node_ids[path]}; '
+        f'opts="{_Options(path)}" ;;'
     )
-  lastcommand_checks = '\n'.join(lines)
-
   checks = check_wrapper.format(
-      lastcommand_checks=lastcommand_checks,
+      command_checks='\n'.join(lines),
+      default_options=' '.join(default_options),
   )
 
   return (
@@ -181,7 +190,7 @@ complete -F _complete-{identifier} {command}
           name=name,
           command=name,
           checks=checks,
-          default_options=' '.join(default_options),
+          root_options=_Options(()),
           identifier=name.replace('/', '').replace('.', '').replace(',', ''),
           global_options=' '.join(global_options),
       )
@@ -476,7 +485,7 @@ def _IsOption(arg):
   return arg.startswith('-')
 
 
-def _GetMaps(name, commands, default_options):
+def _GetMaps(name, commands, default_options, full_paths=False):
   """Returns sets of subcommands and options for each command.
 
   Args:
@@ -486,6 +495,7 @@ def _GetMaps(name, commands, default_options):
         that command.
     default_options: A dict of options that can be used with any command. Use
         this if there are flags that can always be appended to a command.
+    full_paths: Key maps by the full command path instead of its last token.
   Returns:
     global_options: A set of all options of the first token of the command.
     subcommands_map: A dict storing set of subcommands for each
@@ -501,10 +511,14 @@ def _GetMaps(name, commands, default_options):
       if _IsOption(command[0]):
         global_options.add(command[0])
       else:
-        subcommands_map[name].add(command[0])
+        subcommands_map[() if full_paths else name].add(command[0])
 
     elif command:
-      subcommand = command[-2]
+      subcommand = (
+          tuple(_FormatForCommand(token) for token in command[:-1])
+          if full_paths
+          else command[-2]
+      )
       arg = _FormatForCommand(command[-1])
 
       if _IsOption(arg):
@@ -513,6 +527,7 @@ def _GetMaps(name, commands, default_options):
         args_map = subcommands_map
 
       args_map[subcommand].add(arg)
-      args_map[subcommand.replace('_', '-')].add(arg)
+      if not full_paths:
+        args_map[subcommand.replace('_', '-')].add(arg)
 
   return global_options, options_map, subcommands_map
