@@ -57,9 +57,8 @@ def _BashScript(name, commands, default_options=None):
 
 _complete-{identifier}()
 {{
-  local cur prev opts word i line="${{COMP_LINE-}}" command_path={root_command}
+  local cur prev opts word i line="${{COMP_LINE-}}" command_id=0 matched=1
   local -a words=()
-  local candidate=$command_path
   COMPREPLY=()
   prev="${{COMP_WORDS[COMP_CWORD-1]}}"
   cur="${{COMP_WORDS[COMP_CWORD]}}"
@@ -143,21 +142,21 @@ complete -F _complete-{identifier} {command}
         continue ;;
     esac
     [[ $word == _* ]] || word=${{word//_/-}}
-    candidate="$command_path $word"
-    case "$candidate" in
+    case "$command_id:$word" in
 {command_checks}
       *)
+        matched=0
         # A known child without further completions is a terminal command.
         [[ " $opts " == *" $word "* ]] && break
         continue ;;
     esac
-    command_path=$candidate
+    matched=1
   done
 
-  if [[ $candidate != "$command_path" ]]; then
+  if ((!matched)); then
     opts="{default_options}"
   else
-    if [[ $command_path != {root_command} ]] && is_prev_global; then
+    if ((command_id != 0)) && is_prev_global; then
       opts="$GLOBAL_OPTIONS"
     else
       opts="$opts $GLOBAL_OPTIONS"
@@ -169,10 +168,20 @@ complete -F _complete-{identifier} {command}
     return ' '.join(sorted(options_map[command] | subcommands_map[command]))
 
   commands_set = set(subcommands_map) | set(options_map)
-  lines = [f'      {shlex.quote(command)}) opts="{_Options(command)}" ;;'
-           for command in sorted(commands_set - {name})]
+  node_paths = {()}
+  for path in commands_set:
+    for depth in range(1, len(path) + 1):
+      node_paths.add(path[:depth])
+  node_ids = {path: index for index, path in enumerate(sorted(node_paths))}
+  lines = []
+  for path in sorted(node_paths - {()}):
+    transition = shlex.quote(f'{node_ids[path[:-1]]}:{path[-1]}')
+    lines.append(
+        f'      {transition}) command_id={node_ids[path]}; '
+        f'opts="{_Options(path)}" ;;'
+    )
   checks = check_wrapper.format(
-      command_checks='\n'.join(lines), root_command=shlex.quote(name),
+      command_checks='\n'.join(lines),
       default_options=' '.join(default_options),
   )
 
@@ -181,7 +190,7 @@ complete -F _complete-{identifier} {command}
           name=name,
           command=name,
           checks=checks,
-          root_command=shlex.quote(name), root_options=_Options(name),
+          root_options=_Options(()),
           identifier=name.replace('/', '').replace('.', '').replace(',', ''),
           global_options=' '.join(global_options),
       )
@@ -502,11 +511,14 @@ def _GetMaps(name, commands, default_options, full_paths=False):
       if _IsOption(command[0]):
         global_options.add(command[0])
       else:
-        subcommands_map[name].add(command[0])
+        subcommands_map[() if full_paths else name].add(command[0])
 
     elif command:
-      subcommand = (' '.join((name, *command[:-1])) if full_paths
-                    else command[-2])
+      subcommand = (
+          tuple(_FormatForCommand(token) for token in command[:-1])
+          if full_paths
+          else command[-2]
+      )
       arg = _FormatForCommand(command[-1])
 
       if _IsOption(arg):
